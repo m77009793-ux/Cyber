@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyber-Cleaner: Protocol 404</title>
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-red: #ff0055;
+            --neon-purple: #bc13fe;
+            --neon-yellow: #fefe33;
+            --bg-dark: #020b12;
+        }
+
+        * { box-sizing: border-box; }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            color: var(--neon-blue);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            height: 100vh;
+        }
+
+        #os-container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            border: 4px solid #0a2533;
+            background-image: linear-gradient(rgba(0, 243, 255, 0.05) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(0, 243, 255, 0.05) 1px, transparent 1px);
+            background-size: 30px 30px;
+        }
+
+        #status-bar {
+            background: rgba(0, 20, 30, 0.9);
+            padding: 15px 25px;
+            border-bottom: 2px solid var(--neon-blue);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: bold;
+            letter-spacing: 2px;
+            box-shadow: 0 5px 15px rgba(0, 243, 255, 0.2);
+        }
+
+        #game-area {
+            flex-grow: 1;
+            position: relative;
+            overflow: hidden;
+            cursor: crosshair;
+        }
+
+        .virus {
+            position: absolute;
+            background: rgba(5, 5, 5, 0.95);
+            border: 2px solid var(--neon-red);
+            padding: 0;
+            min-width: 160px;
+            box-shadow: 0 0 20px rgba(255, 0, 85, 0.4);
+            animation: glitch 0.3s infinite;
+            z-index: 10;
+        }
+
+        @keyframes glitch {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 2px); }
+            40% { transform: translate(-2px, -2px); }
+            60% { transform: translate(2px, 2px); }
+            80% { transform: translate(2px, -2px); }
+            100% { transform: translate(0); }
+        }
+
+        .virus-header {
+            background: var(--neon-red);
+            color: white;
+            padding: 4px 8px;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .virus-body {
+            padding: 15px;
+            text-align: center;
+            font-size: 14px;
+            color: white;
+        }
+
+        #freeze-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 243, 255, 0.15);
+            backdrop-filter: blur(2px);
+            display: none;
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        #ui-footer {
+            background: #000;
+            padding: 15px;
+            border-top: 2px solid var(--neon-blue);
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .ability-btn {
+            background: transparent;
+            border: 2px solid var(--neon-blue);
+            color: var(--neon-blue);
+            padding: 10px 20px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+        }
+
+        .ability-btn:hover:not(:disabled) {
+            background: var(--neon-blue);
+            color: #000;
+            box-shadow: 0 0 15px var(--neon-blue);
+        }
+
+        .ability-btn:disabled {
+            border-color: #333;
+            color: #333;
+            cursor: not-allowed;
+        }
+
+        #terminal-log {
+            flex-grow: 1;
+            font-size: 13px;
+            height: 50px;
+            overflow-y: hidden;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 5px 10px;
+            border-left: 3px solid var(--neon-blue);
+        }
+
+        .stat-val { color: white; }
+    </style>
+</head>
+<body>
+
+<div id="os-container">
+    <div id="status-bar">
+        <div>SYSTEM STATUS: <span id="sys-status" style="color: #0f0;">STABLE</span></div>
+        <div>SCORE: <span id="score" class="stat-val">0</span></div>
+        <div>CPU LOAD: <span id="cpu-load" class="stat-val">0%</span></div>
+        <div>FREEZE CD: <span id="cd-timer" class="stat-val">READY</span></div>
+    </div>
+
+    <div id="game-area">
+        <div id="freeze-overlay"></div>
+    </div>
+
+    <div id="ui-footer">
+        <button class="ability-btn" id="freeze-btn" onclick="activateFreeze()">FREEZE [SPACE]</button>
+        <div id="terminal-log">
+            <div style="color: var(--neon-blue)">> Awaiting threats... Antivirus core online.</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const gameArea = document.getElementById('game-area');
+    const scoreEl = document.getElementById('score');
+    const cpuEl = document.getElementById('cpu-load');
+    const terminal = document.getElementById('terminal-log');
+    const cdEl = document.getElementById('cd-timer');
+    const freezeBtn = document.getElementById('freeze-btn');
+    const sysStatus = document.getElementById('sys-status');
+
+    let score = 0;
+    let virusCount = 0;
+    let isFrozen = false;
+    let canFreeze = true;
+    let spawnInterval = 1000;
+
+    function log(msg, color = 'var(--neon-blue)') {
+        const div = document.createElement('div');
+        div.style.color = color;
+        div.textContent = `> ${msg}`;
+        terminal.prepend(div);
+        if (terminal.childNodes.length > 5) terminal.lastChild.remove();
+    }
+
+    function createVirus() {
+        if (isFrozen) return;
+
+        const types = [
+            { name: 'POP-UP', color: 'var(--neon-red)', msg: 'FREE WIN!' },
+            { name: 'TROJAN', color: 'var(--neon-purple)', msg: 'ENCRYPTING...' },
+            { name: 'SPYWARE', color: 'var(--neon-yellow)', msg: 'DATA MINING' }
+        ];
+
+        const type = types[Math.floor(Math.random() * types.length)];
+        const v = document.createElement('div');
+        v.className = 'virus';
+        v.style.borderColor = type.color;
+        v.style.boxShadow = `0 0 20px ${type.color}66`;
+
+        const x = Math.random() * (gameArea.clientWidth - 180);
+        const y = Math.random() * (gameArea.clientHeight - 120);
+
+        v.style.left = x + 'px';
+        v.style.top = y + 'px';
+
+        v.innerHTML = `
+            <div class="virus-header" style="background: ${type.color}">
+                <span>${type.name}</span>
+                <span>X</span>
+            </div>
+            <div class="virus-body">
+                ${type.msg}<br>
+                <small>0x${Math.random().toString(16).substr(2,4)}</small>
+            </div>
+        `;
+
+        v.onclick = (e) => {
+            e.stopPropagation();
+            score += (type.name === 'POP-UP' ? 10 : 25);
+            scoreEl.textContent = score;
+            virusCount--;
+            v.remove();
+            log(`DELETED: ${type.name} neutralized.`);
+            updateCPU();
+        };
+
+        gameArea.appendChild(v);
+        virusCount++;
+        updateCPU();
+        
+        if (virusCount > 20) {
+            log("CRITICAL: SYSTEM OVERLOAD", 'var(--neon-red)');
+            sysStatus.textContent = "DANGER";
+            sysStatus.style.color = 'var(--neon-red)';
+        }
+    }
+
+    function updateCPU() {
+        const load = Math.min(virusCount * 5, 100);
+        cpuEl.textContent = load + '%';
+        if (load < 50) {
+            sysStatus.textContent = "STABLE";
+            sysStatus.style.color = '#0f0';
+        }
+    }
+
+    function activateFreeze() {
+        if (!canFreeze) return;
+        
+        isFrozen = true;
+        canFreeze = false;
+        document.getElementById('freeze-overlay').style.display = 'block';
+        freezeBtn.disabled = true;
+        log("PROTOCOL: TIME_FREEZE INITIATED", 'var(--neon-blue)');
+
+        setTimeout(() => {
+            isFrozen = false;
+            document.getElementById('freeze-overlay').style.display = 'none';
+            log("RESUMING OPS...", 'var(--neon-blue)');
+            startCooldown();
+        }, 3500);
+    }
+
+    function startCooldown() {
+        let count = 8;
+        cdEl.textContent = count + "s";
+        const itv = setInterval(() => {
+            count--;
+            cdEl.textContent = count + "s";
+            if (count <= 0) {
+                clearInterval(itv);
+                canFreeze = true;
+                freezeBtn.disabled = false;
+                cdEl.textContent = "READY";
+            }
+        }, 1000);
+    }
+
+    function gameLoop() {
+        const baseRate = Math.max(200, 1000 - (score / 10));
+        createVirus();
+        if (Math.random() > 0.6) createVirus();
+        if (score > 500 && Math.random() > 0.8) createVirus();
+        
+        setTimeout(gameLoop, baseRate);
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') activateFreeze();
+    });
+
+    gameLoop();
+
+    const adObserver = new MutationObserver((mutations) => {
+        mutations.forEach(m => {
+            m.addedNodes.forEach(node => {
+                if (node.id && (node.id.includes('ads') || node.className.includes('sponsor'))) {
+                    node.remove();
+                    log("AUTO-BLOCK: External ad attempt blocked.", 'var(--neon-yellow)');
+                }
+            });
+        });
+    });
+    adObserver.observe(document.body, { childList: true, subtree: true });
+
+</script>
+</body>
+</html>
+
